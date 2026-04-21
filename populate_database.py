@@ -1,7 +1,9 @@
 import argparse
 import os
 import shutil
-from langchain.document_loaders.pdf import PyPDFDirectoryLoader
+from langchain.document_loaders.pdf import PyPDFDirectoryLoader 
+from langchain_community.document_loaders import Docx2txtLoader
+from langchain_community.document_loaders import UnstructuredPDFLoader
 from langchain_text_splitters import RecursiveCharacterTextSplitter
 from langchain.schema.document import Document
 from get_embedding_function import get_embedding_function
@@ -15,7 +17,7 @@ def main():
     parser.add_argument("--reset", action="store_true", help="Reset the database.")
     args = parser.parse_args()
     if args.reset:
-        print("✨ Мэдээллийн санг цэвэрлэсэн.")
+        print("Мэдээллийн санг цэвэрлэсэн.")
         clear_database()
 
     # шинэчлэх эсвэл үүсгэх
@@ -24,8 +26,34 @@ def main():
     add_to_chroma(chunks)
 
 def load_documents():
-    document_loader = PyPDFDirectoryLoader(DATA_PATH)
-    return document_loader.load()
+    documents = []
+
+    pdf_loader = PyPDFDirectoryLoader(DATA_PATH)
+    try:
+        documents.extend(pdf_loader.load())
+        print("PDF (text) файлууд уншигдлаа.")
+    except Exception as e:
+        print("PDF text уншихад алдаа гарлаа:", e)
+
+    for filename in os.listdir(DATA_PATH):
+        if filename.endswith(".pdf"):
+            file_path = os.path.join(DATA_PATH, filename)
+            try:
+                loader = UnstructuredPDFLoader(file_path)
+                documents.extend(loader.load())
+                print(f"{filename} OCR PDF уншигдлаа.")
+            except Exception:
+                pass
+
+    for filename in os.listdir(DATA_PATH):
+        if filename.endswith(".docx"):
+            file_path = os.path.join(DATA_PATH, filename)
+            loader = Docx2txtLoader(file_path)
+            documents.extend(loader.load())
+            print(f"{filename} DOCX уншигдлаа.")
+
+    return documents
+    
 
 def split_documents(documents: list[Document]):
     text_splitter = RecursiveCharacterTextSplitter(
@@ -89,7 +117,6 @@ def calculate_chunk_ids(chunks):
         chunk.metadata["id"] = chunk_id
 
     return chunks
-
 
 def clear_database():
     if os.path.exists(CHROMA_PATH):
